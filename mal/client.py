@@ -112,7 +112,7 @@ class Client:
 
                 if 400 <= resp.status < 500:
                     self._handle_error(resp, data)
-                raise HTTPError(resp, await resp.text() or "Unknown Error")
+                raise HTTPError(resp, await resp.text() or "Unknown Error", resp.status)
 
     async def _post(self, url: str, **kwargs) -> dict:
         self._set_headers(kwargs)
@@ -125,7 +125,7 @@ class Client:
 
                 if 400 <= resp.status < 500:
                     self._handle_error(resp, data)
-                raise HTTPError(resp, await resp.text() or "Unknown Error")
+                raise HTTPError(resp, await resp.text() or "Unknown Error", resp.status)
 
     async def _put(self, url: str, **kwargs) -> dict:
         self._set_headers(kwargs)
@@ -138,7 +138,22 @@ class Client:
 
                 if 400 <= resp.status < 500:
                     self._handle_error(resp, data)
-                raise HTTPError(resp, await resp.text() or "Unknown Error")
+                raise HTTPError(resp, await resp.text() or "Unknown Error", resp.status)
+
+    async def _delete(self, url: str, **kwargs) -> dict:
+        self._set_headers(kwargs)
+        async with self._get_session() as session:
+            async with session.delete(url, **kwargs) as resp:
+                if resp.status == 200:
+                    return {"success": True}
+
+                if resp.status == 404:
+                    return {"success": False}
+
+                data = await resp.json()
+                if 400 <= resp.status < 500:
+                    self._handle_error(resp, data)
+                raise HTTPError(resp, await resp.text() or "Unknown Error", resp.status)
 
     def _check_required_oauth_info(self):
         if not self._client_id:
@@ -414,6 +429,25 @@ class Client:
 
         resp = await self._put(url, data=body, token=token)
         return WatchStatus(resp, anime_id=anime_id)
+
+    async def delete_watch_status(
+            self,
+            *,
+            token: str,
+            anime_id: str,
+    ) -> bool:
+        """
+        Delete an entry from a user's anime list
+        :param token: The user's access token
+        :param anime_id: The anime entry to remove
+        :return: True if success, otherwise False
+        """
+        if not anime_id:
+            raise InputError("A Valid Anime ID Must Be Provided")
+
+        url = f"{BASE_URL}/anime/{anime_id}/my_list_status"
+        resp = await self._delete(url, token=token)
+        return resp.get("success", False)
 
     async def close(self):
         if self._session:
